@@ -5,7 +5,7 @@ import { isOpenRouterRoute } from '../providers/catalog.mjs';
 // https://api-docs.deepseek.com/quick_start/pricing/
 export const PRICE_SOURCE = 'https://api-docs.deepseek.com/quick_start/pricing/';
 export const PRICE_VERSION = 'deepseek-2026-09-11';
-export const MINIMAX_PRICE_VERSION = 'minimax-2026-10-27';
+export const MINIMAX_PRICE_VERSION = 'minimax-2026-12-03';
 // OpenRouter calls carry their billed cost; an unbilled one is estimated from the live model listing (plugins/openrouter/models.mjs).
 // Until that table loads, the DeepSeek models keep these list prices from the pinned
 // pi-ai 0.85.1 catalog. OpenRouter bills no peak window. [cache read, input, output].
@@ -47,6 +47,7 @@ export function estimateCost(provider, model, usage, time) {
 }
 
 function minimaxRates(model) {
+  if (model === 'MiniMax-M4') return [0.05, 0.8, 3.1];
   if (model === 'MiniMax-M3.1-Flash') return [0.015, 0.15, 0.6];
   return undefined;
 }

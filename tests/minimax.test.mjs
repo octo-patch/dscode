@@ -27,11 +27,11 @@ const events = content => [
 ];
 const adapter = fetch => new MiniMaxAdapter({ options: () => MiniMax.resolveOptions(), resolveApiKey: async () => 'synthetic-key', fetch });
 
-test('MiniMax catalog exposes both direct models and selects M3.1 Flash by default', async () => {
+test('MiniMax catalog exposes the direct models and selects M3.1 Flash by default', async () => {
   const instance = adapter(() => { throw Error('catalog must not fetch'); });
   assert.equal(providerArgument(' MiniMax '), 'minimax');
   assert.equal(providerArgument('mini-max'), 'minimax');
-  assert.deepEqual((await instance.listModels('minimax')).map(model => model.id), ['MiniMax-M3.1-Flash', 'MiniMax-M3']);
+  assert.deepEqual((await instance.listModels('minimax')).map(model => model.id), ['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3']);
   for (const model of MODELS) {
     const info = await instance.resolveModel('minimax', model.id);
     assert.equal(info.context.contextWindow, 1_000_000);
@@ -50,6 +50,13 @@ test('MiniMax request bodies apply each model thinking policy and output limit',
   assert.deepEqual(flash.thinking, { type: 'adaptive' });
   assert.deepEqual(flash.output_config, { effort: 'max' });
   assert.equal(flash.max_tokens, 131_072);
+  const m4 = getModel('MiniMax-M4');
+  const options = { ...base, model: m4.id, reasoningEffort: 'xhigh', maxTokens: 262_144 };
+  const m4Body = requestBody(options, m4, undefined, 'account');
+  assert.equal(m4Body.model, m4.id);
+  assert.equal(m4Body.max_tokens, 262_144);
+  assert.deepEqual(m4Body.output_config, { effort: 'xhigh' });
+  assert.throws(() => requestBody({ ...options, maxTokens: 262_145 }, m4), /budget/);
   const m3 = requestBody({ ...base, model: 'MiniMax-M3' }, getModel('MiniMax-M3'), undefined, 'account');
   assert.equal(m3.thinking, undefined);
   assert.equal(m3.output_config, undefined);
@@ -82,7 +89,7 @@ test('MiniMax registers with the runtime and reports a missing key safely', asyn
     await ctx.plugin(LlmRuntime);
     await ctx.plugin(Credentials, { path: join(home, 'credentials.yaml'), dshHome: home, watch: false });
     await ctx.plugin(MiniMax);
-    assert.equal((await loadModelDirectory(ctx)).rows.filter(row => row.provider === 'minimax').length, 2);
+    assert.equal((await loadModelDirectory(ctx)).rows.filter(row => row.provider === 'minimax').length, 3);
     assert(ctx.llm.listConfigurableProviders().some(provider => provider.provider === 'minimax'));
     const result = (await collect(ctx.llm.stream(base))).at(-1);
     assert.equal(result.reason.failure.code, 'MISSING_CREDENTIAL');
@@ -92,8 +99,9 @@ test('MiniMax registers with the runtime and reports a missing key safely', asyn
 
 test('MiniMax M3.1 Flash usage uses the published rates', () => {
   const time = Date.parse('2026-10-28T00:00:00Z');
+  assert.equal(estimateCost('minimax', 'MiniMax-M4', { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000 }, Date.UTC(2026, 11, 10)), 3.95);
   assert.equal(estimateCost('minimax', 'MiniMax-M3.1-Flash', { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000 }, time), 0.765);
   assert.equal(estimateCost('minimax', 'MiniMax-M3', { inputTokens: 1, outputTokens: 1 }, time), null);
   assert.equal(cacheReadRatio('minimax', 'MiniMax-M3.1-Flash'), 0.1);
-  assert.equal(priceVersionFor('minimax'), 'minimax-2026-10-27');
+  assert.equal(priceVersionFor('minimax'), 'minimax-2026-12-03');
 });
